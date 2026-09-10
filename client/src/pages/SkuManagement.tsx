@@ -1,3 +1,4 @@
+import { calendarNames } from "../../../shared/calendar-mapping";
 import { trpc } from "@/lib/trpc";
 import { ReportMappings } from "@/components/ReportMappings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,6 +75,7 @@ export default function SkuManagement() {
     onSuccess: () => {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
+      utils.production.invalidate();
       toast.success("SKU created successfully");
       setCreateOpen(false);
       resetForm();
@@ -84,6 +86,7 @@ export default function SkuManagement() {
     onSuccess: () => {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
+      utils.production.invalidate();
       toast.success("SKU updated");
       setEditOpen(false);
     },
@@ -93,6 +96,7 @@ export default function SkuManagement() {
     onSuccess: () => {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
+      utils.production.invalidate();
       toast.success("SKU deactivated");
     },
     onError: (e) => toast.error(e.message),
@@ -105,6 +109,7 @@ export default function SkuManagement() {
     onSuccess: (result) => {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
+      utils.production.invalidate();
       toast.success(
         `Import complete: ${result.created} added, ${result.updated} updated`,
       );
@@ -132,6 +137,7 @@ export default function SkuManagement() {
     leadTimeDays: "5",
     customBatchSize: "",
     metrcItemNames: "",
+    calendarItemNames: "",
   });
 
   const resetForm = () =>
@@ -143,6 +149,7 @@ export default function SkuManagement() {
       leadTimeDays: "5",
       customBatchSize: "",
       metrcItemNames: "",
+      calendarItemNames: "",
     });
 
   const handleCreate = () => {
@@ -160,6 +167,7 @@ export default function SkuManagement() {
         ? parseInt(form.customBatchSize)
         : undefined,
       metrcItemNames: form.metrcItemNames,
+      calendarItemNames: form.calendarItemNames,
     });
   };
 
@@ -177,6 +185,7 @@ export default function SkuManagement() {
         ? parseInt(form.customBatchSize)
         : null,
       metrcItemNames: form.metrcItemNames,
+      calendarItemNames: form.calendarItemNames,
     });
   };
 
@@ -190,6 +199,7 @@ export default function SkuManagement() {
       leadTimeDays: String(sku.leadTimeDays ?? 5),
       customBatchSize: sku.customBatchSize ? String(sku.customBatchSize) : "",
       metrcItemNames: sku.metrcItemNames ?? "",
+      calendarItemNames: calendarNames(sku),
     });
     setEditOpen(true);
   };
@@ -301,6 +311,12 @@ export default function SkuManagement() {
                 />
               </div>
               <div>
+                <Label>Calendar Batch Names</Label>
+                <Textarea value={form.calendarItemNames}
+                  onChange={(e) => setForm({ ...form, calendarItemNames: e.target.value })}
+                  placeholder="Enter each calendar batch item name on its own line"
+                  className="min-h-24" />
+                <p className="text-xs text-muted-foreground mt-1 mb-4">These names match calendar batch item labels exactly, ignoring capitalization and punctuation, and take priority over automatic product name matching. Otherwise, the calendar uses the product name, then the longest matching partial product name. Duplicate calendar names across items remain unmatched.</p>
                 <Label>METRC Item Names</Label>
                 <Textarea
                   value={form.metrcItemNames}
@@ -480,6 +496,7 @@ export default function SkuManagement() {
                     <tr className="border-b text-left">
                       <th className="pb-3 font-medium text-muted-foreground">Name</th>
                       <th className="pb-3 font-medium text-muted-foreground">Category</th>
+                      <th className="pb-3 font-medium text-muted-foreground">Calendar Batch Names</th>
                       <th className="pb-3 font-medium text-muted-foreground">METRC Names</th>
                       <th className="pb-3 font-medium text-muted-foreground text-right">Vel/Day</th>
                       <th className="pb-3 font-medium text-muted-foreground text-right">Par</th>
@@ -495,6 +512,7 @@ export default function SkuManagement() {
                       <tr key={sku.id} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                         <td className="py-3 font-medium text-foreground">{sku.name}</td>
                         <td className="py-3 text-muted-foreground">{sku.categoryName}</td>
+                        <td className="py-3 text-muted-foreground whitespace-pre-line text-xs">{calendarNames(sku) || "Automatic product name matching"}</td>
                         <td className="py-3 text-muted-foreground max-w-[260px]">
                           {sku.metrcItemNames ? (
                             <span className="whitespace-pre-line text-xs">
@@ -538,6 +556,8 @@ export default function SkuManagement() {
                       <Badge variant="outline" className="text-[10px]">{sku.velocitySource}</Badge>
                     </div>
                     <div className="text-xs text-muted-foreground">
+                      <span className="block font-medium text-foreground">Calendar Batch Names</span>
+                      <span className="block whitespace-pre-line mb-2">{calendarNames(sku) || "Automatic product name matching"}</span>
                       <span className="block font-medium text-foreground">METRC Names</span>
                       {sku.metrcItemNames ? (
                         <span className="whitespace-pre-line">{sku.metrcItemNames}</span>
@@ -630,7 +650,13 @@ export default function SkuManagement() {
               </Select>
             </div>
             <div>
-              <Label>METRC Item Names</Label>
+              <Label>Calendar Batch Names</Label>
+                <Textarea value={form.calendarItemNames}
+                  onChange={(e) => setForm({ ...form, calendarItemNames: e.target.value })}
+                  placeholder="Enter each calendar batch item name on its own line"
+                  className="min-h-24" />
+                <p className="text-xs text-muted-foreground mt-1 mb-4">These names match calendar batch item labels exactly, ignoring capitalization and punctuation, and take priority over automatic product name matching. Otherwise, the calendar uses the product name, then the longest matching partial product name. Duplicate calendar names across items remain unmatched.</p>
+                <Label>METRC Item Names</Label>
               <Textarea
                 value={form.metrcItemNames}
                 onChange={(e) =>

@@ -128,6 +128,7 @@ export const skusRouter = router({
         leadTimeDays: z.number().min(1).default(5),
         customBatchSize: z.number().positive().optional(),
         metrcItemNames: z.string().optional(),
+        calendarItemNames: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -142,6 +143,7 @@ export const skusRouter = router({
         leadTimeDays: input.leadTimeDays,
         customBatchSize: input.customBatchSize ?? null,
         metrcItemNames: normalizeMetrcItemNames(input.metrcItemNames) ?? null,
+        calendarItemNames: input.calendarItemNames?.trim() ?? null,
       });
       return { id };
     }),
@@ -156,6 +158,7 @@ export const skusRouter = router({
         leadTimeDays: z.number().min(1).optional(),
         customBatchSize: z.number().positive().nullable().optional(),
         metrcItemNames: z.string().nullable().optional(),
+        calendarItemNames: z.string().nullable().optional(),
         isActive: z.boolean().optional(),
       })
     )

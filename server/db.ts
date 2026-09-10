@@ -215,6 +215,7 @@ export async function getAllSkus() {
       leadTimeDays: skus.leadTimeDays,
       customBatchSize: skus.customBatchSize,
       metrcItemNames: skus.metrcItemNames,
+      calendarItemNames: skus.calendarItemNames,
       netBatchSize: skuCategories.netBatchSize,
       isActive: skus.isActive,
       createdAt: skus.createdAt,

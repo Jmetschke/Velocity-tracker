@@ -1,3 +1,4 @@
+import { calendarNames, normalizeCalendarName as normalizeProductName } from "../../shared/calendar-mapping";
 import { protectedProcedure, router } from "../_core/trpc";
 import { z } from "zod";
 import * as db from "../db";
@@ -182,25 +183,16 @@ function addCalendarDays(date: Date, days: number) {
   return result;
 }
 
-function normalizeProductName(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/['']/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-}
-
-const CALENDAR_TITLE_ALIASES: Record<string, string> = {
-  "pheotera 2oz stick": "pheotera stick 2oz 100mg 100mg the pain stick",
-};
-
 export function findMatchingSkuId(
   calendarTitle: string,
-  skus: Array<{ id: number; name: string }>
+  skus: Array<{ id: number; name: string; calendarItemNames?: string | null }>
 ) {
   const normalizedTitle = normalizeProductName(calendarTitle);
-  const titleKey = CALENDAR_TITLE_ALIASES[normalizedTitle] ?? normalizedTitle;
+  const titleKey = normalizedTitle;
+  if (titleKey) {
+    const explicit = skus.filter(sku => calendarNames(sku).split(/\r?\n/).some(name => normalizeProductName(name) === titleKey));
+    if (explicit.length > 0) return explicit.length === 1 ? explicit[0].id : null;
+  }
   if (!titleKey) return null;
 
   const keyedSkus = skus
@@ -223,7 +215,7 @@ type CalendarCommittedBatch = {
 };
 
 async function getCalendarCommittedBatchesBySku(
-  skus: Array<{ id: number; name: string }>,
+  skus: Array<{ id: number; name: string; calendarItemNames?: string | null }>,
   asOfDate: Date
 ) {
   const startDate = dateKey(asOfDate);
