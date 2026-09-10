@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { buildExcelBuffer } from "./test-helpers";
-import { parseProductionItemKey } from "./production-item-key-parser";
+import ExcelJS from "exceljs";
+import {
+  buildProductionItemKeyTemplate,
+  parseProductionItemKey,
+  PRODUCTION_ITEM_KEY_HEADERS,
+} from "./production-item-key-parser";
 
 describe("parseProductionItemKey", () => {
+  it("builds an Excel template with the importer's expected columns", async () => {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(
+      (await buildProductionItemKeyTemplate()) as unknown as import("exceljs").Buffer,
+    );
+
+    const sheet = workbook.getWorksheet("Production Item Key");
+    expect(sheet).toBeDefined();
+    expect(sheet!.getRow(1).values).toEqual([
+      undefined,
+      ...PRODUCTION_ITEM_KEY_HEADERS,
+    ]);
+    expect(sheet!.views[0]).toMatchObject({ state: "frozen", ySplit: 1 });
+  });
+
   it("finds a displaced header and combines current and alternate METRC names", async () => {
     const workbook = await buildExcelBuffer("Item Key", [
       ["Production item reference"],

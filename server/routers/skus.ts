@@ -4,8 +4,12 @@ import * as db from "../db";
 import { calculateParLevel } from "../scheduling";
 import type { InsertSku } from "../../drizzle/schema";
 import { findBestSkuMatch } from "../parsers";
-import { parseProductionItemKey } from "../production-item-key-parser";
+import {
+  buildProductionItemKeyTemplate,
+  parseProductionItemKey,
+} from "../production-item-key-parser";
 import { ensureCategoryForSkuName } from "../default-catalog";
+import { getReportMappings } from "../report-mappings";
 
 function normalizeMetrcItemNames(value: string | null | undefined) {
   if (value == null) return value;
@@ -41,6 +45,12 @@ async function previewProductionItemKey(fileBase64: string) {
 
 export const skusRouter = router({
   list: protectedProcedure.query(() => db.getAllSkus()),
+  reportMappings: protectedProcedure.query(async () => getReportMappings(await db.getAllSkus())),
+
+  downloadProductionItemKeyTemplate: protectedProcedure.query(async () => ({
+    fileName: "production-item-key-template.xlsx",
+    fileBase64: (await buildProductionItemKeyTemplate()).toString("base64"),
+  })),
 
   previewProductionItemKey: protectedProcedure
     .input(

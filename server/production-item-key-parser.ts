@@ -1,10 +1,47 @@
 import { readSheetAsArrays } from "./excel";
+import ExcelJS from "exceljs";
 
 const REQUIRED_HEADERS = [
   "Item Common Name",
   "Item Metrc Name",
   "Alternate or old metrc names",
 ] as const;
+
+export const PRODUCTION_ITEM_KEY_HEADERS = [
+  ...REQUIRED_HEADERS,
+  "Batch Size",
+] as const;
+
+export async function buildProductionItemKeyTemplate(): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Velocity Tracker";
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet("Production Item Key", {
+    views: [{ state: "frozen", ySplit: 1 }],
+  });
+  sheet.addRow([...PRODUCTION_ITEM_KEY_HEADERS]);
+  sheet.autoFilter = `A1:${sheet.getColumn(PRODUCTION_ITEM_KEY_HEADERS.length).letter}1`;
+
+  const header = sheet.getRow(1);
+  header.height = 24;
+  header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+  header.alignment = { vertical: "middle" };
+  header.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF2563EB" },
+  };
+
+  sheet.getColumn(1).width = 30;
+  sheet.getColumn(2).width = 40;
+  sheet.getColumn(3).width = 46;
+  sheet.getColumn(4).width = 16;
+  sheet.getColumn(4).numFmt = "0";
+
+  const output = await workbook.xlsx.writeBuffer();
+  return Buffer.from(output);
+}
 
 function cellText(value: unknown): string {
   if (value == null) return "";

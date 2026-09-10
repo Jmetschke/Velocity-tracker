@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { ReportMappings } from "@/components/ReportMappings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,7 @@ import {
   Loader2,
   Package,
   Upload,
+  Download,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -43,13 +45,35 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+function downloadBase64File(fileBase64: string, fileName: string) {
+  const binary = window.atob(fileBase64);
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  const url = URL.createObjectURL(
+    new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function SkuManagement() {
   const utils = trpc.useUtils();
   const { data: skuList, isLoading } = trpc.skus.list.useQuery();
   const { data: categories } = trpc.categories.list.useQuery();
+  const templateDownload = trpc.skus.downloadProductionItemKeyTemplate.useQuery(
+    undefined,
+    { enabled: false },
+  );
   const createSku = trpc.skus.create.useMutation({
     onSuccess: () => {
       utils.skus.list.invalidate();
+      utils.skus.reportMappings.invalidate();
       toast.success("SKU created successfully");
       setCreateOpen(false);
       resetForm();
@@ -59,6 +83,7 @@ export default function SkuManagement() {
   const updateSku = trpc.skus.update.useMutation({
     onSuccess: () => {
       utils.skus.list.invalidate();
+      utils.skus.reportMappings.invalidate();
       toast.success("SKU updated");
       setEditOpen(false);
     },
@@ -67,6 +92,7 @@ export default function SkuManagement() {
   const deleteSku = trpc.skus.delete.useMutation({
     onSuccess: () => {
       utils.skus.list.invalidate();
+      utils.skus.reportMappings.invalidate();
       toast.success("SKU deactivated");
     },
     onError: (e) => toast.error(e.message),
@@ -78,6 +104,7 @@ export default function SkuManagement() {
   const importItems = trpc.skus.importProductionItemKey.useMutation({
     onSuccess: (result) => {
       utils.skus.list.invalidate();
+      utils.skus.reportMappings.invalidate();
       toast.success(
         `Import complete: ${result.created} added, ${result.updated} updated`,
       );
@@ -187,6 +214,20 @@ export default function SkuManagement() {
     }
   };
 
+  const handleTemplateDownload = async () => {
+    try {
+      const result = await templateDownload.refetch();
+      if (result.error) throw result.error;
+      if (!result.data) throw new Error("The template could not be generated.");
+      downloadBase64File(result.data.fileBase64, result.data.fileName);
+      toast.success("Import template downloaded");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not download template.",
+      );
+    }
+  };
+
   const previewRows = previewImport.data?.rows ?? [];
   const newItemCount = previewRows.filter(row => row.status === "new").length;
   const matchedItemCount = previewRows.length - newItemCount;
@@ -199,7 +240,7 @@ export default function SkuManagement() {
             Production Items
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Manage product items, batch sizes, and METRC import names.
+            Manage product items, batch sizes, and QBO and Metrc report mappings.
           </p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -210,6 +251,21 @@ export default function SkuManagement() {
             className="hidden"
             onChange={event => handleImportFile(event.target.files?.[0])}
           />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto"
+            disabled={templateDownload.isFetching}
+            onClick={handleTemplateDownload}
+          >
+            {templateDownload.isFetching ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 h-4 w-4" />
+            )}
+            Download Template
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -397,6 +453,8 @@ export default function SkuManagement() {
         </DialogContent>
       </Dialog>
 
+      <ReportMappings />
+
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">
@@ -439,11 +497,11 @@ export default function SkuManagement() {
                         <td className="py-3 text-muted-foreground">{sku.categoryName}</td>
                         <td className="py-3 text-muted-foreground max-w-[260px]">
                           {sku.metrcItemNames ? (
-                            <span className="line-clamp-2 whitespace-pre-line text-xs">
+                            <span className="whitespace-pre-line text-xs">
                               {sku.metrcItemNames}
                             </span>
                           ) : (
-                            <span className="text-xs italic">Uses default mapping</span>
+                            <span className="text-xs italic">See report mappings above</span>
                           )}
                         </td>
                         <td className="py-3 text-right tabular-nums">{parseFloat(String(sku.dailyVelocity ?? 0)).toFixed(1)}</td>
@@ -484,7 +542,7 @@ export default function SkuManagement() {
                       {sku.metrcItemNames ? (
                         <span className="whitespace-pre-line">{sku.metrcItemNames}</span>
                       ) : (
-                        <span className="italic">Uses default mapping</span>
+                        <span className="italic">See report mappings above</span>
                       )}
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs min-[430px]:grid-cols-3">

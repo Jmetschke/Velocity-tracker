@@ -38,7 +38,7 @@ export interface MetrcParseOptions {
 
 // ─── Definitive METRC Item → SKU Mapping ─────────────────────────────
 
-const METRC_TO_SKU: Record<string, string> = {
+export const METRC_TO_SKU: Record<string, string> = {
   "pheotera 2oz stick": "Pheotera Stick 2oz 100mg/100mg The Pain Stick",
   "hijnx gummy rso 100mg / 100mg space chunks": "Chill Chunk - 2pk",
   "hijnx gummy rso 50mg/50mg space chunk gummy": "Chill Chunk - 1pk",
@@ -69,7 +69,7 @@ const METRC_TO_SKU: Record<string, string> = {
     "Snackbar Vape - Cherry Pomegranate Lemon 2g",
 };
 
-const BATCH_KEYWORD_MAP: Record<string, string> = {
+export const BATCH_KEYWORD_MAP: Record<string, string> = {
   "cbd 2pk": "Chill Chunk - 2pk",
   "cbd 1pk": "Chill Chunk - 1pk",
   "cbn 2pk": "Sleep Chunk - 2pk",

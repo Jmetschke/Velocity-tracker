@@ -56,7 +56,7 @@ export interface QuickBooksParseOptions {
 
 // ─── Definitive QB Name → App SKU Mapping ────────────────────────────
 
-const QB_TO_SKU: Record<string, string> = {
+export const QB_TO_SKU: Record<string, string> = {
   "chill chunk - 1pk": "Chill Chunk - 1pk",
   "chill chunks - 2pk": "Chill Chunk - 2pk",
   "og alpha - 1pk": "Alpha Chunk - 1pk",
