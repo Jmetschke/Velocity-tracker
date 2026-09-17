@@ -53,7 +53,20 @@ export async function calculateQuickBooksVelocity(
 ): Promise<VelocityAnalysis> {
   const analysisMonths = selectAnalysisMonths(result);
 
-  const velocities = result.items.map((item) => {
+  const groupedItems = new Map<string, typeof result.items[number]>();
+  for (const item of result.items) {
+    const existing = groupedItems.get(item.skuName);
+    if (!existing) {
+      groupedItems.set(item.skuName, { ...item, monthlyData: item.monthlyData.map(month => ({ ...month })) });
+      continue;
+    }
+    for (const month of item.monthlyData) {
+      const existingMonth = existing.monthlyData.find(entry => entry.month === month.month);
+      if (existingMonth) existingMonth.quantity += month.quantity;
+      else existing.monthlyData.push({ ...month });
+    }
+  }
+  const velocities = Array.from(groupedItems.values()).map((item) => {
     const itemAnalysisMonths = selectItemAnalysisMonths(item.monthlyData, analysisMonths);
     const analysisDays = itemAnalysisMonths.reduce((sum, month) => sum + daysInMonthLabel(month), 0);
     const totalUnits = item.monthlyData

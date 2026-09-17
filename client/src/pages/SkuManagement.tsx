@@ -76,6 +76,7 @@ export default function SkuManagement() {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
       utils.production.invalidate();
+      utils.inventory.latestSnapshot.invalidate();
       toast.success("SKU created successfully");
       setCreateOpen(false);
       resetForm();
@@ -87,6 +88,7 @@ export default function SkuManagement() {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
       utils.production.invalidate();
+      utils.inventory.latestSnapshot.invalidate();
       toast.success("SKU updated");
       setEditOpen(false);
     },
@@ -97,6 +99,7 @@ export default function SkuManagement() {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
       utils.production.invalidate();
+      utils.inventory.latestSnapshot.invalidate();
       toast.success("SKU deactivated");
     },
     onError: (e) => toast.error(e.message),
@@ -110,6 +113,7 @@ export default function SkuManagement() {
       utils.skus.list.invalidate();
       utils.skus.reportMappings.invalidate();
       utils.production.invalidate();
+      utils.inventory.latestSnapshot.invalidate();
       toast.success(
         `Import complete: ${result.created} added, ${result.updated} updated`,
       );
@@ -136,7 +140,8 @@ export default function SkuManagement() {
     bufferDays: "14",
     leadTimeDays: "5",
     customBatchSize: "",
-    metrcItemNames: "",
+    qboItemNames: "",
+      metrcItemNames: "",
     calendarItemNames: "",
   });
 
@@ -148,6 +153,7 @@ export default function SkuManagement() {
       bufferDays: "14",
       leadTimeDays: "5",
       customBatchSize: "",
+      qboItemNames: "",
       metrcItemNames: "",
       calendarItemNames: "",
     });
@@ -166,6 +172,7 @@ export default function SkuManagement() {
       customBatchSize: form.customBatchSize
         ? parseInt(form.customBatchSize)
         : undefined,
+      qboItemNames: form.qboItemNames,
       metrcItemNames: form.metrcItemNames,
       calendarItemNames: form.calendarItemNames,
     });
@@ -184,6 +191,7 @@ export default function SkuManagement() {
       customBatchSize: form.customBatchSize
         ? parseInt(form.customBatchSize)
         : null,
+      qboItemNames: form.qboItemNames,
       metrcItemNames: form.metrcItemNames,
       calendarItemNames: form.calendarItemNames,
     });
@@ -198,6 +206,7 @@ export default function SkuManagement() {
       bufferDays: String(sku.bufferDays ?? 14),
       leadTimeDays: String(sku.leadTimeDays ?? 5),
       customBatchSize: sku.customBatchSize ? String(sku.customBatchSize) : "",
+      qboItemNames: sku.qboItemNames ?? "",
       metrcItemNames: sku.metrcItemNames ?? "",
       calendarItemNames: calendarNames(sku),
     });
@@ -317,6 +326,12 @@ export default function SkuManagement() {
                   placeholder="Enter each calendar batch item name on its own line"
                   className="min-h-24" />
                 <p className="text-xs text-muted-foreground mt-1 mb-4">These names match calendar batch item labels exactly, ignoring capitalization and punctuation, and take priority over automatic product name matching. Otherwise, the calendar uses the product name, then the longest matching partial product name. Duplicate calendar names across items remain unmatched.</p>
+                <Label>QBO Product/Service Names</Label>
+                <Textarea value={form.qboItemNames}
+                  onChange={(e) => setForm({ ...form, qboItemNames: e.target.value })}
+                  placeholder="Enter each QBO report product/service name on its own line"
+                  className="min-h-24" />
+                <p className="text-xs text-muted-foreground mt-1 mb-4">Copy the exact name from your QBO sales report, one per line. Saved mappings take priority over automatic matching. Re-upload the QBO report after saving to update sales velocity. Inventory comes from your inventory upload.</p>
                 <Label>METRC Item Names</Label>
                 <Textarea
                   value={form.metrcItemNames}
@@ -498,6 +513,7 @@ export default function SkuManagement() {
                       <th className="pb-3 font-medium text-muted-foreground">Category</th>
                       <th className="pb-3 font-medium text-muted-foreground">Calendar Batch Names</th>
                       <th className="pb-3 font-medium text-muted-foreground">METRC Names</th>
+                      <th className="pb-3 font-medium text-muted-foreground">QBO Names</th>
                       <th className="pb-3 font-medium text-muted-foreground text-right">Vel/Day</th>
                       <th className="pb-3 font-medium text-muted-foreground text-right">Par</th>
                       <th className="pb-3 font-medium text-muted-foreground text-right">Batch</th>
@@ -522,6 +538,7 @@ export default function SkuManagement() {
                             <span className="text-xs italic">See report mappings above</span>
                           )}
                         </td>
+                        <td className="py-3 text-muted-foreground whitespace-pre-line text-xs">{sku.qboItemNames || "Automatic matching"}</td>
                         <td className="py-3 text-right tabular-nums">{parseFloat(String(sku.dailyVelocity ?? 0)).toFixed(1)}</td>
                         <td className="py-3 text-right tabular-nums">{(sku.parLevel ?? 0).toLocaleString()}</td>
                         <td className="py-3 text-right tabular-nums">{(sku.customBatchSize ?? sku.netBatchSize ?? 0).toLocaleString()}</td>
@@ -558,6 +575,8 @@ export default function SkuManagement() {
                     <div className="text-xs text-muted-foreground">
                       <span className="block font-medium text-foreground">Calendar Batch Names</span>
                       <span className="block whitespace-pre-line mb-2">{calendarNames(sku) || "Automatic product name matching"}</span>
+                      <span className="block font-medium text-foreground">QBO Names</span>
+                      <span className="whitespace-pre-line">{sku.qboItemNames || "Automatic matching"}</span>
                       <span className="block font-medium text-foreground">METRC Names</span>
                       {sku.metrcItemNames ? (
                         <span className="whitespace-pre-line">{sku.metrcItemNames}</span>
@@ -656,6 +675,12 @@ export default function SkuManagement() {
                   placeholder="Enter each calendar batch item name on its own line"
                   className="min-h-24" />
                 <p className="text-xs text-muted-foreground mt-1 mb-4">These names match calendar batch item labels exactly, ignoring capitalization and punctuation, and take priority over automatic product name matching. Otherwise, the calendar uses the product name, then the longest matching partial product name. Duplicate calendar names across items remain unmatched.</p>
+                <Label>QBO Product/Service Names</Label>
+                <Textarea value={form.qboItemNames}
+                  onChange={(e) => setForm({ ...form, qboItemNames: e.target.value })}
+                  placeholder="Enter each QBO report product/service name on its own line"
+                  className="min-h-24" />
+                <p className="text-xs text-muted-foreground mt-1 mb-4">Copy the exact name from your QBO sales report, one per line. Saved mappings take priority over automatic matching. Re-upload the QBO report after saving to update sales velocity. Inventory comes from your inventory upload.</p>
                 <Label>METRC Item Names</Label>
               <Textarea
                 value={form.metrcItemNames}

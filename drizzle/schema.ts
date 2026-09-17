@@ -56,6 +56,7 @@ export const skus = sqliteTable("skus", {
   leadTimeDays: integer("leadTimeDays").default(5),
   customBatchSize: integer("customBatchSize"),
   metrcItemNames: text("metrcItemNames"),
+  qboItemNames: text("qboItemNames"),
   calendarItemNames: text("calendarItemNames"),
   isActive: boolean("isActive").default(true),
   createdAt: timestamp("createdAt"),

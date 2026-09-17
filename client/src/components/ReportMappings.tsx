@@ -31,7 +31,7 @@ export function ReportMappings() {
         <details className="text-sm text-muted-foreground">
           <summary className="cursor-pointer font-medium text-foreground">How report matching works</summary>
           <div className="mt-2 space-y-2">
-            <p>QBO uses default product names first, then active production item names (normalized exact name, then word matching). Unmatched names are reported during upload. Report totals, headers, samples, discontinued and non-product rows are filtered; active manual matches can include excluded products.</p>
+            <p>QBO uses saved Product/Service Names from Production Items first, then default product names, then active production item names (normalized exact name, then word matching). Unmatched names are reported during upload. Report totals, headers, samples, discontinued and non-product rows are filtered; active manual matches can include excluded products.</p>
             <p>Metrc uses saved aliases first, default names second, item patterns third, and batch/job keywords fourth. Otherwise it keeps the original item name. Saved aliases for inactive items are disabled; default rules remain available.</p>
             <p>Metrc includes Product Ready For Sale, EO Curing Room, and EO Vault. Gram quantities are excluded. Bulk concentrate, topical, tincture, and Pheotera exclusions can be overridden by tracked items. Curing-room items or items without TestPassed count as work in progress; other included quantities count as available inventory.</p>
             <p>Rules describe current import behavior, not a history of individual uploaded rows. Default rules are shown even when their destination has not yet been added to Production Items. Edit an item to change its saved Metrc aliases.</p>

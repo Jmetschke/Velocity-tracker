@@ -29,6 +29,13 @@
       "when": 1788998400000,
       "tag": "0003_sku_calendar_item_names",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1789603200000,
+      "tag": "0004_sku_qbo_item_names",
+      "breakpoints": true
     }
   ]
 }

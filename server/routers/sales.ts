@@ -8,6 +8,8 @@ import { analyzeVelocityWithAI } from "../velocity-ai";
 import { calculateQuickBooksVelocity } from "../velocity-calculator";
 import { ensureDefaultSkus } from "../default-catalog";
 
+import { buildQboItemNameMap } from "../../shared/qbo-mapping";
+
 const MAX_FILE = 10_000_000;
 const FILE_TOO_LARGE = "File too large (max ~7.5 MB)";
 
@@ -68,6 +70,7 @@ export const salesRouter = router({
 
       const existingSkus = await db.getAllSkus();
       const qbResult = await parseQuickBooksExport(buffer, {
+        itemNameMap: buildQboItemNameMap(existingSkus),
         includeManualSkuNames: existingSkus
           .filter(sku => sku.isActive)
           .map(sku => sku.name),

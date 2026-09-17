@@ -52,6 +52,7 @@ export interface QBParseResult {
 
 export interface QuickBooksParseOptions {
   includeManualSkuNames?: string[];
+  itemNameMap?: Record<string, string>;
 }
 
 // ─── Definitive QB Name → App SKU Mapping ────────────────────────────
@@ -152,6 +153,15 @@ function manualMatchWords(name: string): string[] {
     .split(/\s+/)
     .map(word => word.replace(/^[.-]+|[.-]+$/g, ""))
     .filter(word => word.length > 1);
+}
+
+function findSavedSkuName(name: string, options: QuickBooksParseOptions): string | null {
+  const key = normalizeManualName(name);
+  return Object.entries(options.itemNameMap ?? {}).find(([alias]) => normalizeManualName(alias) === key)?.[1] ?? null;
+}
+
+function findConfiguredSkuName(name: string, options: QuickBooksParseOptions): string | null {
+  return findSavedSkuName(name, options) ?? findManualSkuName(name, options.includeManualSkuNames ?? []);
 }
 
 function findManualSkuName(
@@ -345,7 +355,7 @@ function parseQuickBooksDetailRows(
       if (classification.type === "excluded") {
         if (
           classification.reason !== "SAMPLE row" &&
-          findManualSkuName(groupName, options.includeManualSkuNames ?? [])
+          findConfiguredSkuName(groupName, options)
         ) {
           currentProduct = groupName;
           continue;
@@ -362,10 +372,7 @@ function parseQuickBooksDetailRows(
     if (!date || !currentProduct) continue;
     dataRowCount++;
 
-    const manualSkuName = findManualSkuName(
-      currentProduct,
-      options.includeManualSkuNames ?? []
-    );
+    const manualSkuName = findConfiguredSkuName(currentProduct, options);
 
     if (EXCLUDED_CATEGORIES.has(currentCategory) && !manualSkuName) {
       excludedRows.push({
@@ -388,7 +395,7 @@ function parseQuickBooksDetailRows(
       }
     }
 
-    const skuName = matchToSku(currentProduct) ?? manualSkuName;
+    const skuName = findSavedSkuName(currentProduct, options) ?? matchToSku(currentProduct) ?? manualSkuName;
     if (!skuName) {
       unmatchedRows.push({
         name: currentProduct,
@@ -578,7 +585,7 @@ export async function parseQuickBooksExport(
     if (classification.type === "excluded") {
       if (
         classification.reason !== "SAMPLE row" &&
-        findManualSkuName(rawName, options.includeManualSkuNames ?? [])
+        findConfiguredSkuName(rawName, options)
       ) {
         // Manually tracked discontinued products are intentionally included.
       } else {
@@ -587,10 +594,7 @@ export async function parseQuickBooksExport(
       }
     }
 
-    const manualSkuName = findManualSkuName(
-      rawName,
-      options.includeManualSkuNames ?? []
-    );
+    const manualSkuName = findConfiguredSkuName(rawName, options);
 
     if (EXCLUDED_CATEGORIES.has(currentCategory) && !manualSkuName) {
       excludedRows.push({
@@ -600,7 +604,7 @@ export async function parseQuickBooksExport(
       continue;
     }
 
-    const skuName = matchToSku(rawName) ?? manualSkuName;
+    const skuName = findSavedSkuName(rawName, options) ?? matchToSku(rawName) ?? manualSkuName;
     if (!skuName) {
       unmatchedRows.push({ name: rawName, reason: "No SKU mapping found" });
       continue;

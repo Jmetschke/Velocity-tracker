@@ -882,3 +882,19 @@ describe("QuickBooks Parser", () => {
     });
   });
 });
+
+ describe("Saved QBO mappings", () => {
+  it("maps unfamiliar summary names and overrides built-in mappings", async () => {
+    const result = await parseQuickBooksExport(await buildQBWorkbook({ products: [
+      { name: "New report item", qtyPerMonth: [10, 20, 30] },
+      { name: "Chill Chunk - 1pk", qtyPerMonth: [1, 2, 3] },
+    ] }), { itemNameMap: { "new REPORT item": "New production item", "chill chunk - 1pk": "Replacement item" } });
+    expect(result.items.map(item => item.skuName)).toEqual(["New production item", "Replacement item"]);
+  });
+  it("overrides built-in mappings in detail reports", async () => {
+    const result = await parseQuickBooksExport(await buildQBDetailWorkbook(), {
+      itemNameMap: { "Blue Razz Shooter": "New shooter" },
+    });
+    expect(result.items.find(item => item.skuName === "New shooter")?.totalQuantity).toBe(15);
+  });
+ });

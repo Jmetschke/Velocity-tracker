@@ -9,6 +9,7 @@ import {
   parseProductionItemKey,
 } from "../production-item-key-parser";
 import { ensureCategoryForSkuName } from "../default-catalog";
+import { buildQboItemNameMap } from "../../shared/qbo-mapping";
 import { getReportMappings } from "../report-mappings";
 
 function normalizeMetrcItemNames(value: string | null | undefined) {
@@ -127,11 +128,13 @@ export const skusRouter = router({
         bufferDays: z.number().min(1).default(14),
         leadTimeDays: z.number().min(1).default(5),
         customBatchSize: z.number().positive().optional(),
+        qboItemNames: z.string().optional(),
         metrcItemNames: z.string().optional(),
         calendarItemNames: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
+      buildQboItemNameMap([...(await db.getAllSkus()), { ...input, isActive: true }]);
       const parLevel = calculateParLevel(input.dailyVelocity, input.bufferDays);
       const id = await db.createSku({
         name: input.name,
@@ -142,6 +145,7 @@ export const skusRouter = router({
         bufferDays: input.bufferDays,
         leadTimeDays: input.leadTimeDays,
         customBatchSize: input.customBatchSize ?? null,
+        qboItemNames: input.qboItemNames?.trim() || null,
         metrcItemNames: normalizeMetrcItemNames(input.metrcItemNames) ?? null,
         calendarItemNames: input.calendarItemNames?.trim() ?? null,
       });
@@ -157,6 +161,7 @@ export const skusRouter = router({
         bufferDays: z.number().min(1).optional(),
         leadTimeDays: z.number().min(1).optional(),
         customBatchSize: z.number().positive().nullable().optional(),
+        qboItemNames: z.string().nullable().optional(),
         metrcItemNames: z.string().nullable().optional(),
         calendarItemNames: z.string().nullable().optional(),
         isActive: z.boolean().optional(),
@@ -167,6 +172,7 @@ export const skusRouter = router({
       if ("metrcItemNames" in data) {
         data.metrcItemNames = normalizeMetrcItemNames(data.metrcItemNames);
       }
+      buildQboItemNameMap((await db.getAllSkus()).map(sku => sku.id === id ? { ...sku, ...data } : sku));
       await db.updateSku(id, data as Partial<InsertSku>);
       return { success: true };
     }),

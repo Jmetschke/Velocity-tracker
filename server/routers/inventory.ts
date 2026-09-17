@@ -60,6 +60,18 @@ export const inventoryRouter = router({
     const snapshot = await db.getLatestSnapshot();
     if (!snapshot) return null;
     const items = await db.getSnapshotItems(snapshot.id);
+    const allSkus = await db.getAllSkus();
+    const present = new Set(items.map(item => item.skuId));
+    for (const sku of allSkus) {
+      if (!sku.isActive || present.has(sku.id)) continue;
+      items.push({
+        id: -sku.id, skuId: sku.id, skuName: sku.name,
+        categoryName: sku.categoryName, qtyInInventory: 0, qtyOnHold: 0, totalQty: 0,
+        dailyVelocity: sku.dailyVelocity, parLevel: sku.parLevel,
+        netBatchSize: sku.netBatchSize, customBatchSize: sku.customBatchSize,
+      });
+    }
+    items.sort((a, b) => (a.skuName ?? "").localeCompare(b.skuName ?? ""));
     return { snapshot, items };
   }),
 

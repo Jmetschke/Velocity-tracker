@@ -76,3 +76,16 @@ describe("calculateQuickBooksVelocity", () => {
     expect(analysis.velocities[0].notes).toBe("Calculated from Apr 2026.");
   });
 });
+
+it("combines sales from multiple QBO aliases before updating velocity", async () => {
+  const result: QBParseResult = {
+    items: ["Old name", "New name"].map(qbName => ({
+      qbName, skuName: "New item", totalQuantity: 31, totalAmount: 0,
+      monthlyData: [{ month: "Jan 2026", quantity: 31, amount: 0, avgPrice: 0, cogs: 0, grossMargin: 0 }],
+    })),
+    months: ["Jan 2026"], partialMonths: [], unmatchedRows: [], excludedRows: [], totalRows: 2, csvForAI: "",
+  };
+  const analysis = await calculateQuickBooksVelocity(result, []);
+  expect(analysis.velocities).toHaveLength(1);
+  expect(analysis.velocities[0]).toMatchObject({ totalUnits: 62, dailyVelocity: 2 });
+});
