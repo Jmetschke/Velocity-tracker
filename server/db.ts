@@ -31,6 +31,7 @@ import {
   type InsertNotificationHistory,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { distruNameKey } from "./distru-parser";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let _calendarDb: ReturnType<typeof drizzle> | null = null;
@@ -216,6 +217,7 @@ export async function getAllSkus() {
       customBatchSize: skus.customBatchSize,
       metrcItemNames: skus.metrcItemNames,
       qboItemNames: skus.qboItemNames,
+      distruItemNames: skus.distruItemNames,
       calendarItemNames: skus.calendarItemNames,
       netBatchSize: skuCategories.netBatchSize,
       isActive: skus.isActive,
@@ -350,7 +352,60 @@ export async function updateSalesUpload(id: number, data: Partial<InsertSalesUpl
 export async function getAllSalesUploads() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(salesUploads).orderBy(desc(salesUploads.createdAt));
+  return db.select().from(salesUploads).orderBy(desc(salesUploads.id));
+}
+
+// Apply a report and its mappings atomically. Upload IDs break ties and prevent
+// an older upload that finishes late from replacing a newer completed report.
+export async function applyVelocityReport(
+  uploadId: number,
+  analysis: unknown,
+  rates: ReadonlyMap<number, number>,
+  distruMappings: ReadonlyMap<number, string[]> = new Map(),
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  if (!rates.size) throw new Error("No report rows could update an active SKU.");
+  return db.transaction(async tx => {
+    const [latest] = await tx.select({ id: salesUploads.id }).from(salesUploads)
+      .where(and(eq(salesUploads.status, "completed"), sql`(${salesUploads.fileName} GLOB '[[]QB] *' OR ${salesUploads.fileName} GLOB '[[]Distru] *')`))
+      .orderBy(desc(salesUploads.id)).limit(1);
+    if (latest && latest.id > uploadId) {
+      await tx.update(salesUploads).set({ status: "failed", aiAnalysis: "A newer sales report was already applied." }).where(eq(salesUploads.id, uploadId));
+      return false;
+    }
+
+    const activeSkus = await tx.select().from(skus).where(eq(skus.isActive, true));
+    const activeIds = new Set(activeSkus.map(sku => sku.id));
+    if (Array.from(rates.keys()).some(id => !activeIds.has(id))) {
+      throw new Error("An SKU was deactivated. Review the upload again.");
+    }
+    if (distruMappings.size) {
+      const reassigned = new Set(Array.from(distruMappings.values()).flat().map(distruNameKey));
+      for (const sku of activeSkus) {
+        const kept = (sku.distruItemNames ?? "").split(/\r?\n/).filter(name => name && !reassigned.has(distruNameKey(name)));
+        const distruItemNames = [...kept, ...(distruMappings.get(sku.id) ?? [])].join("\n") || null;
+        if (distruItemNames !== sku.distruItemNames) {
+          await tx.update(skus).set({ distruItemNames }).where(eq(skus.id, sku.id));
+        }
+      }
+    }
+
+    for (const sku of activeSkus) {
+      const rate = rates.get(sku.id);
+      // Keep manually entered values for SKUs that the report does not cover.
+      if (rate === undefined && (sku.velocitySource !== "calculated" || !sku.dailyVelocity)) continue;
+      const dailyVelocity = rate ?? 0;
+      await tx.update(skus).set({
+        dailyVelocity,
+        velocitySource: "calculated",
+        parLevel: Math.ceil(dailyVelocity * (sku.bufferDays ?? 14)),
+      }).where(eq(skus.id, sku.id));
+      await tx.insert(velocityHistory).values({ skuId: sku.id, dailyVelocity, source: "calculated", salesUploadId: uploadId });
+    }
+    await tx.update(salesUploads).set({ status: "completed", aiAnalysis: JSON.stringify(analysis) }).where(eq(salesUploads.id, uploadId));
+    return true;
+  });
 }
 
 // ─── Velocity History ────────────────────────────────────────────────

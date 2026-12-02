@@ -50,6 +50,7 @@ function selectItemAnalysisMonths(
 export async function calculateQuickBooksVelocity(
   result: QBParseResult,
   allSkus: Awaited<ReturnType<typeof db.getAllSkus>>,
+  recordVelocity: (id: number, rate: number, source: "calculated") => void | Promise<void> = db.updateSkuVelocity,
 ): Promise<VelocityAnalysis> {
   const analysisMonths = selectAnalysisMonths(result);
 
@@ -86,9 +87,9 @@ export async function calculateQuickBooksVelocity(
   });
 
   for (const velocity of velocities) {
-    const matchedSku = findBestSkuMatch(velocity.skuName, allSkus);
-    if (matchedSku) {
-      await db.updateSkuVelocity(matchedSku.id, velocity.dailyVelocity, "calculated", 14);
+    const matchedSku = allSkus.find(sku => sku.name === velocity.skuName && sku.isActive !== false) ?? findBestSkuMatch(velocity.skuName, allSkus.filter(sku => sku.isActive !== false));
+    if (matchedSku && velocity.monthsAnalyzed > 0 && groupedItems.get(velocity.skuName)?.monthlyData.some(month => analysisMonths.includes(month.month))) {
+      await recordVelocity(matchedSku.id, velocity.dailyVelocity, "calculated");
     }
   }
 

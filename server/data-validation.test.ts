@@ -136,7 +136,7 @@ describe("validateQuickBooks", () => {
     expect(result.issues.some((i) => i.code === "QB_FRACTIONAL_EDIBLE")).toBe(false);
   });
 
-  it("flags ERROR for duplicate SKU mappings", () => {
+  it("allows multiple QBO aliases for one SKU with a warning", () => {
     const result = validateQuickBooks(makeQBResult({
       items: [
         {
@@ -151,8 +151,8 @@ describe("validateQuickBooks", () => {
         },
       ],
     }));
-    expect(result.valid).toBe(false);
-    expect(result.issues.some((i) => i.code === "QB_DUPLICATE_SKU")).toBe(true);
+    expect(result.valid).toBe(true);
+    expect(result.issues.some((i) => i.code === "QB_DUPLICATE_SKU" && i.severity === "warning")).toBe(true);
   });
 
   it("flags WARNING for partial month with anomalously high volume", () => {

@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { calculateQuickBooksVelocity } from "./velocity-calculator";
+import * as db from "./db";
 import type { QBParseResult } from "./quickbooks-parser";
 
 vi.mock("./db", () => ({
   updateSkuVelocity: vi.fn(),
 }));
+
+beforeEach(() => vi.clearAllMocks());
 
 describe("calculateQuickBooksVelocity", () => {
   it("uses the most recent 6 full QuickBooks months and excludes partial months", async () => {
@@ -88,4 +91,47 @@ it("combines sales from multiple QBO aliases before updating velocity", async ()
   const analysis = await calculateQuickBooksVelocity(result, []);
   expect(analysis.velocities).toHaveLength(1);
   expect(analysis.velocities[0]).toMatchObject({ totalUnits: 62, dailyVelocity: 2 });
+});
+
+const manualSku = {
+  id: 100, name: "Manual item", dailyVelocity: 8, velocitySource: "manual", bufferDays: 21,
+} as Awaited<ReturnType<typeof db.getAllSkus>>[number];
+
+function uploadForManualItem(month: string, quantity: number, partial = false): QBParseResult {
+  return {
+    items: [{ qbName: "Manual item", skuName: "Manual item", totalQuantity: quantity, totalAmount: 0,
+      monthlyData: [{ month, quantity, amount: 0, avgPrice: 0, cogs: 0, grossMargin: 0 }],
+    }],
+    months: [month], partialMonths: partial ? [month] : [],
+    unmatchedRows: [], excludedRows: [], totalRows: 1, csvForAI: "",
+  };
+}
+
+it("replaces a manual velocity when full-month QBO data arrives and preserves the item's buffer", async () => {
+  await calculateQuickBooksVelocity(uploadForManualItem("Jan 2026", 310), [manualSku]);
+  expect(db.updateSkuVelocity).toHaveBeenCalledWith(100, 10, "calculated");
+});
+
+it("keeps manual velocities for items absent from an upload", async () => {
+  const upload = uploadForManualItem("Jan 2026", 310);
+  upload.items = [];
+  await calculateQuickBooksVelocity(upload, [manualSku]);
+  expect(db.updateSkuVelocity).not.toHaveBeenCalled();
+});
+
+it("keeps a manual velocity when only partial-month data is uploaded", async () => {
+  await calculateQuickBooksVelocity(uploadForManualItem("Jan 1-10 2026", 100, true), [manualSku]);
+  expect(db.updateSkuVelocity).not.toHaveBeenCalled();
+});
+
+it("keeps a manual velocity when full report months have no data for that item", async () => {
+  const upload = uploadForManualItem("Feb 1-10 2026", 100, true);
+  upload.months.unshift("Jan 2026");
+  await calculateQuickBooksVelocity(upload, [manualSku]);
+  expect(db.updateSkuVelocity).not.toHaveBeenCalled();
+});
+
+it("replaces a manual velocity with zero when full-month data reports zero sales", async () => {
+  await calculateQuickBooksVelocity(uploadForManualItem("Jan 2026", 0), [manualSku]);
+  expect(db.updateSkuVelocity).toHaveBeenCalledWith(100, 0, "calculated");
 });

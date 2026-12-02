@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,8 @@ import {
   BookOpen,
 } from "lucide-react";
 import { useState, useRef } from "react";
+import type { inferRouterOutputs } from "@trpc/server";
+import type { AppRouter } from "../../../server/routers";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
@@ -52,6 +55,8 @@ interface AiAnalysis {
   summary: string;
   velocities: AiVelocity[];
 }
+
+type DistruUpload = inferRouterOutputs<AppRouter>["sales"]["uploadDistru"];
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -181,10 +186,20 @@ export default function UploadData() {
   const [qbParseResult, setQbParseResult] = useState<QbParseResult | null>(
     null
   );
+  const { data: mappingSkus } = trpc.skus.list.useQuery();
+  const [pendingQb, setPendingQb] = useState<{ fileBase64: string; fileName: string } | null>(null);
+  const [qbMappings, setQbMappings] = useState<Record<string, string>>({});
   const qbRef = useRef<HTMLInputElement>(null);
 
   const qbUpload = trpc.sales.uploadQuickBooks.useMutation({
-    onSuccess: data => {
+    onSuccess: (data, variables) => {
+      if (data.status === "needs_mapping") {
+        setQbParseResult(data.parseResult);
+        setPendingQb({ fileBase64: variables.fileBase64, fileName: variables.fileName });
+        setQbMappings({});
+        return;
+      }
+      setPendingQb(null);
       setQbValidation(data.validation ?? null);
       setQbParseResult(data.parseResult);
       if (data.status === "validation_failed") {
@@ -193,17 +208,58 @@ export default function UploadData() {
         return;
       }
       utils.sales.uploads.invalidate();
+      utils.sales.velocityHistory.invalidate();
+      utils.sales.skuVelocityHistory.invalidate();
       utils.skus.list.invalidate();
       utils.production.suggestions.invalidate();
       if (data.status === "completed") {
         toast.success("QuickBooks sales analyzed. Velocities updated.");
+        setDistruAnalysis(null);
         setAiAnalysis(data.analysis);
       } else {
-        toast.error("AI analysis failed: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Sales analysis failed.");
       }
       setQbFile(null);
     },
     onError: e => toast.error("QB upload failed: " + e.message),
+  });
+
+  const distruRef = useRef<HTMLInputElement>(null);
+  const [distruFile, setDistruFile] = useState<File | null>(null);
+  const [pendingDistru, setPendingDistru] = useState<{
+    fileName: string;
+    fileBase64: string;
+    report: Extract<DistruUpload, { status: "needs_mapping" }>["report"];
+  } | null>(null);
+  const [distruMappings, setDistruMappings] = useState<Record<string, string>>({});
+  const [distruAnalysis, setDistruAnalysis] = useState<Extract<DistruUpload, { status: "completed" }>["analysis"] | null>(null);
+  const distruUpload = trpc.sales.uploadDistru.useMutation({
+    onSuccess: (data, { fileName, fileBase64 }) => {
+      if (data.status === "needs_mapping") {
+        setPendingDistru({ fileName, fileBase64, report: data.report });
+        setDistruMappings({});
+        return;
+      }
+      setPendingDistru(null);
+      setDistruFile(null);
+      if (distruRef.current) distruRef.current.value = "";
+      void utils.sales.uploads.invalidate();
+      if (data.status === "superseded") {
+        toast.info("A newer sales report was already applied.");
+        return;
+      }
+      void utils.sales.velocityHistory.invalidate();
+      void utils.sales.skuVelocityHistory.invalidate();
+      void utils.skus.list.invalidate();
+      void utils.production.suggestions.invalidate();
+      setAiAnalysis(null);
+      setDistruAnalysis(data.analysis);
+      toast.success(`Distru velocities updated using ${data.analysis.days} calendar days.`);
+    },
+    onError: error => {
+      void utils.sales.uploads.invalidate();
+      toast.error(error.message);
+    },
   });
 
   // ─── Legacy Sales Upload ────────────────────────────────────────
@@ -213,13 +269,14 @@ export default function UploadData() {
   const salesUpload = trpc.sales.upload.useMutation({
     onSuccess: data => {
       utils.sales.uploads.invalidate();
+      utils.sales.velocityHistory.invalidate();
       utils.skus.list.invalidate();
       utils.production.suggestions.invalidate();
       if (data.status === "completed") {
         toast.success("Sales data analyzed successfully. Velocities updated.");
         setAiAnalysis(data.analysis);
       } else {
-        toast.error("AI analysis failed: " + (data.error || "Unknown error"));
+        toast.error(data.error || "Sales analysis failed.");
       }
       setSalesFile(null);
     },
@@ -228,6 +285,9 @@ export default function UploadData() {
 
   const { data: snapshots } = trpc.inventory.allSnapshots.useQuery();
   const { data: salesUploads } = trpc.sales.uploads.useQuery();
+  const activeSalesUpload = salesUploads?.find(upload =>
+    upload.status === "completed" && /^(?:\[QB\]|\[Distru\]) /.test(upload.fileName ?? "")
+  );
 
   const handleMetrcUpload = async () => {
     if (!metrcFile) return;
@@ -256,6 +316,9 @@ export default function UploadData() {
 
   const handleQbUpload = async () => {
     if (!qbFile) return;
+    setAiAnalysis(null);
+    setQbParseResult(null);
+    setQbValidation(null);
     const base64 = await fileToBase64(qbFile);
     qbUpload.mutate({ fileBase64: base64, fileName: qbFile.name });
   };
@@ -266,8 +329,99 @@ export default function UploadData() {
     salesUpload.mutate({ fileBase64: base64, fileName: salesFile.name });
   };
 
+  const handleDistruUpload = async () => {
+    if (!distruFile) return;
+    if (distruFile.size > 7_500_000) {
+      toast.error("Choose a PDF no larger than 7.5 MB.");
+      return;
+    }
+    try {
+      distruUpload.mutate({ fileName: distruFile.name, fileBase64: await fileToBase64(distruFile) });
+    } catch {
+      toast.error("The selected PDF could not be read.");
+    }
+  };
+
+  const unmatchedDistruNames = Array.from(new Set(pendingDistru?.report.unmatchedRows.map(row => row.name) ?? []));
+
   return (
     <div className="space-y-6">
+      <Dialog open={Boolean(pendingQb)} onOpenChange={open => { if (!open && !qbUpload.isPending) setPendingQb(null); }}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Map unmatched QBO items</DialogTitle>
+            <DialogDescription>Choose the SKU for each QBO item. Mappings are saved for future uploads, and this report will be processed with your selections. Leave an item skipped to exclude it from this upload.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {Array.from(new Set(qbParseResult?.unmatchedRows.map(row => row.name) ?? [])).map((name, index) => (
+              <div key={name} className="space-y-1">
+                <label htmlFor={`qb-map-${index}`} className="text-sm font-medium break-words">{name}</label>
+                <select id={`qb-map-${index}`} className="w-full rounded-md border bg-background p-2 text-sm" value={qbMappings[name] ?? ""} disabled={qbUpload.isPending} onChange={event => setQbMappings(current => ({ ...current, [name]: event.target.value }))}>
+                  <option value="">Skip this item</option>
+                  {mappingSkus?.filter(sku => sku.isActive).map(sku => <option key={sku.id} value={sku.id}>{sku.name}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={qbUpload.isPending} onClick={() => setPendingQb(null)}>Cancel upload</Button>
+            <Button disabled={qbUpload.isPending || !mappingSkus} onClick={() => {
+              if (!pendingQb) return;
+              qbUpload.mutate({ ...pendingQb, skipUnmapped: true, mappings: Object.entries(qbMappings).filter(([, id]) => id).map(([name, id]) => ({ name, skuId: Number(id) })) });
+            }}>{qbUpload.isPending ? "Processing…" : "Save mappings & finish upload"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(pendingDistru)} onOpenChange={open => {
+        if (!open && !distruUpload.isPending) setPendingDistru(null);
+      }}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Match Distru products</DialogTitle>
+            <DialogDescription>
+              {pendingDistru?.report.startDate} to {pendingDistru?.report.endDate}
+              {" · "}{pendingDistru?.report.days} calendar days.
+              Select a tracker SKU for each product you want to include. Matches are saved for future Distru uploads.
+              Previously calculated velocities for SKUs left out of the report are reset to zero.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {unmatchedDistruNames.map((name, index) => (
+              <div key={name} className="space-y-1">
+                <label htmlFor={`distru-map-${index}`} className="block text-sm font-medium break-words">{name}</label>
+                <p className="text-xs text-muted-foreground">
+                  {pendingDistru?.report.unmatchedRows.filter(row => row.name === name)
+                    .map(row => `${row.code} · ${row.quantity.toLocaleString()} sold`).join(", ")}
+                </p>
+                <select
+                  id={`distru-map-${index}`}
+                  className="w-full rounded-md border bg-background p-2 text-sm"
+                  value={Object.hasOwn(distruMappings, name) ? distruMappings[name] : ""}
+                  disabled={distruUpload.isPending}
+                  onChange={event => setDistruMappings(current => ({ ...current, [name]: event.target.value }))}
+                >
+                  <option value="">Skip this product</option>
+                  {mappingSkus?.filter(sku => sku.isActive).map(sku => (
+                    <option key={sku.id} value={sku.id}>{sku.name}</option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={distruUpload.isPending} onClick={() => setPendingDistru(null)}>Cancel upload</Button>
+            <Button disabled={distruUpload.isPending || !mappingSkus} onClick={() => {
+              if (!pendingDistru) return;
+              const { fileName, fileBase64 } = pendingDistru;
+              const mappings = Object.entries(distruMappings).filter(([, id]) => id)
+                .map(([name, id]) => ({ name, skuId: Number(id) }));
+              distruUpload.mutate({ fileName, fileBase64, mappings, skipUnmapped: true });
+            }}>
+              {distruUpload.isPending ? "Processing…" : "Save matches & apply report"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <AlertDialog
         open={Boolean(pendingMetrcUpload)}
         onOpenChange={open => {
@@ -669,7 +823,7 @@ export default function UploadData() {
             </div>
             <Button
               onClick={handleQbUpload}
-              disabled={!qbFile || qbUpload.isPending}
+              disabled={!qbFile || qbUpload.isPending || Boolean(pendingQb)}
               className="w-full"
             >
               {qbUpload.isPending ? (
@@ -685,6 +839,36 @@ export default function UploadData() {
               )}
             </Button>
             <ValidationReport validation={qbValidation} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-primary" />
+              Distru Sales by Product PDF
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Upload a Distru Sales by Product PDF. Daily velocity is quantity sold divided by the calendar days in the report.
+            </p>
+            <input
+              aria-label="Distru Sales by Product PDF"
+              className="block w-full rounded-md border bg-background p-2 text-sm"
+              type="file"
+              accept=".pdf,application/pdf"
+              ref={distruRef}
+              disabled={distruUpload.isPending}
+              onChange={event => setDistruFile(event.target.files?.[0] ?? null)}
+            />
+            <Button
+              className="w-full"
+              onClick={handleDistruUpload}
+              disabled={!distruFile || distruUpload.isPending || Boolean(pendingDistru)}
+            >
+              {distruUpload.isPending ? "Processing…" : "Upload Distru PDF"}
+            </Button>
           </CardContent>
         </Card>
 
@@ -748,6 +932,38 @@ export default function UploadData() {
           </CardContent>
         </Card>
       </div>
+
+      {distruAnalysis && (
+        <Card>
+          <CardHeader><CardTitle className="text-lg">Distru Velocity Results</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {distruAnalysis.startDate} to {distruAnalysis.endDate} · {distruAnalysis.days} calendar days
+            </p>
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-left">
+                <th scope="col" className="pb-2">SKU</th>
+                <th scope="col" className="pb-2 text-right">Qty sold</th>
+                <th scope="col" className="pb-2 text-right">Units/day</th>
+              </tr></thead>
+              <tbody>
+                {distruAnalysis.velocities.map(row => (
+                  <tr key={row.skuName} className="border-b">
+                    <td className="py-2">{row.skuName}</td>
+                    <td className="py-2 text-right tabular-nums">{row.totalUnits.toLocaleString()}</td>
+                    <td className="py-2 text-right tabular-nums">{row.dailyVelocity.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {distruAnalysis.unmatchedRows.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Skipped products · {distruAnalysis.unmatchedRows.map(row => row.name).join(", ")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* QB Parse Results */}
       {qbParseResult && (
@@ -991,7 +1207,7 @@ export default function UploadData() {
                       {s.status === "failed" && (
                         <XCircle className="h-3 w-3 mr-1" />
                       )}
-                      {s.status}
+                      {s.id === activeSalesUpload?.id ? "Active velocity report" : s.status}
                     </Badge>
                   </div>
                 ))}

@@ -110,7 +110,7 @@ export function validateQuickBooks(result: QBParseResult): ValidationResult {
     }
   }
 
-  // 4. Duplicate SKU rows (ERROR — same SKU mapped from multiple QB names)
+  // 4. Multiple aliases are combined by the velocity calculator.
   const skuCounts = new Map<string, string[]>();
   for (const item of result.items) {
     const existing = skuCounts.get(item.skuName) ?? [];
@@ -120,7 +120,7 @@ export function validateQuickBooks(result: QBParseResult): ValidationResult {
   for (const [sku, qbNames] of Array.from(skuCounts)) {
     if (qbNames.length > 1) {
       issues.push({
-        severity: "error",
+        severity: "warning",
         code: "QB_DUPLICATE_SKU",
         message: `Multiple QB rows map to the same SKU: ${qbNames.map((n: string) => `"${n}"`).join(", ")}`,
         context: sku,
