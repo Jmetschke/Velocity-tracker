@@ -478,6 +478,38 @@ export default function UploadData() {
         </p>
       </div>
 
+      <section aria-labelledby="distru-upload-title">
+        <Card className="border-primary/30">
+          <CardHeader>
+            <h2 id="distru-upload-title" className="flex items-center gap-2 text-lg font-semibold">
+              <BookOpen className="h-5 w-5 text-primary" aria-hidden="true" />
+              Distru Data PDF
+            </h2>
+            <p id="distru-upload-description" className="text-sm text-muted-foreground">
+              Upload a Distru Sales by Product report to calculate units sold per calendar day.
+            </p>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <input
+              aria-labelledby="distru-upload-title"
+              aria-describedby="distru-upload-description"
+              className="block w-full min-w-0 rounded-md border bg-background p-2 text-sm file:mr-3 file:font-medium sm:flex-1"
+              type="file"
+              accept=".pdf,application/pdf"
+              ref={distruRef}
+              disabled={distruUpload.isPending}
+              onChange={event => setDistruFile(event.target.files?.[0] ?? null)}
+            />
+            <Button
+              onClick={handleDistruUpload}
+              disabled={!distruFile || distruUpload.isPending || Boolean(pendingDistru)}
+            >
+              {distruUpload.isPending ? "Processing…" : "Upload Distru PDF"}
+            </Button>
+          </CardContent>
+        </Card>
+      </section>
+
       {/* METRC Upload - Primary */}
       <Card className="border-primary/30">
         <CardHeader>
@@ -839,36 +871,6 @@ export default function UploadData() {
               )}
             </Button>
             <ValidationReport validation={qbValidation} />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-primary" />
-              Distru Sales by Product PDF
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Upload a Distru Sales by Product PDF. Daily velocity is quantity sold divided by the calendar days in the report.
-            </p>
-            <input
-              aria-label="Distru Sales by Product PDF"
-              className="block w-full rounded-md border bg-background p-2 text-sm"
-              type="file"
-              accept=".pdf,application/pdf"
-              ref={distruRef}
-              disabled={distruUpload.isPending}
-              onChange={event => setDistruFile(event.target.files?.[0] ?? null)}
-            />
-            <Button
-              className="w-full"
-              onClick={handleDistruUpload}
-              disabled={!distruFile || distruUpload.isPending || Boolean(pendingDistru)}
-            >
-              {distruUpload.isPending ? "Processing…" : "Upload Distru PDF"}
-            </Button>
           </CardContent>
         </Card>
 
