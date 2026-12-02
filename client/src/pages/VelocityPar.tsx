@@ -8,7 +8,6 @@ import {
   Save,
   Loader2,
   History,
-  RotateCcw,
   Rocket,
 } from "lucide-react";
 import { useState, useMemo } from "react";
@@ -22,7 +21,8 @@ export default function VelocityPar() {
   const { data: skuList, isLoading } = trpc.skus.list.useQuery();
   const { data: velocityHistoryData } = trpc.sales.velocityHistory.useQuery();
   const updateVelocity = trpc.skus.updateVelocity.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      setEditingId(current => current === variables.id ? null : current);
       utils.skus.list.invalidate();
       utils.production.suggestions.invalidate();
       utils.sales.velocityHistory.invalidate();
@@ -41,13 +41,13 @@ export default function VelocityPar() {
   );
 
   const handleSaveVelocity = (skuId: number) => {
-    const velocity = parseFloat(editValue);
-    if (isNaN(velocity) || velocity < 0) {
+    if (updateVelocity.isPending) return;
+    const velocity = Number(editValue);
+    if (!editValue.trim() || !Number.isFinite(velocity) || velocity < 0) {
       toast.error("Please enter a valid velocity");
       return;
     }
     updateVelocity.mutate({ id: skuId, velocity, source: "manual" });
-    setEditingId(null);
   };
 
   return (
@@ -58,7 +58,9 @@ export default function VelocityPar() {
             Velocity & Par Levels
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Adjust daily velocities. Par = velocity x buffer days.
+            Enter manual velocities in units per day. A QuickBooks or Distru report replaces manual values for matching items.
+            For items missing from the report, manual values stay in place and previously calculated values reset to zero.
+            Par = velocity × buffer days.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
@@ -94,7 +96,7 @@ export default function VelocityPar() {
                     <tr className="border-b text-left">
                       <th className="pb-3 font-medium text-muted-foreground">SKU</th>
                       <th className="pb-3 font-medium text-muted-foreground">Category</th>
-                      <th className="pb-3 font-medium text-muted-foreground text-right">Velocity</th>
+                      <th className="pb-3 font-medium text-muted-foreground text-right">Units / day</th>
                       <th className="pb-3 font-medium text-muted-foreground">Source</th>
                       <th className="pb-3 font-medium text-muted-foreground text-right">Buffer</th>
                       <th className="pb-3 font-medium text-muted-foreground text-right">Par Level</th>
@@ -109,11 +111,11 @@ export default function VelocityPar() {
                         <td className="py-3 text-right">
                           {editingId === sku.id ? (
                             <div className="flex items-center justify-end gap-2">
-                              <Input type="number" step="0.1" value={editValue} onChange={(e) => setEditValue(e.target.value)} className="w-24 h-8 text-right" autoFocus onKeyDown={(e) => { if (e.key === "Enter") handleSaveVelocity(sku.id); if (e.key === "Escape") setEditingId(null); }} />
-                              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleSaveVelocity(sku.id)} disabled={updateVelocity.isPending}><Save className="h-3.5 w-3.5" /></Button>
+                              <Input type="number" min="0" step="0.01" aria-label={`Daily velocity for ${sku.name}`} value={editValue} onChange={(e) => setEditValue(e.target.value)} className="w-24 h-8 text-right" autoFocus onKeyDown={(e) => { if (e.key === "Enter") handleSaveVelocity(sku.id); if (e.key === "Escape") setEditingId(null); }} />
+                              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Save velocity for ${sku.name}`} onClick={() => handleSaveVelocity(sku.id)} disabled={updateVelocity.isPending}><Save className="h-3.5 w-3.5" /></Button>
                             </div>
                           ) : (
-                            <span className="tabular-nums">{parseFloat(String(sku.dailyVelocity ?? 0)).toFixed(1)}</span>
+                            <span className="tabular-nums">{parseFloat(String(sku.dailyVelocity ?? 0)).toFixed(2)}</span>
                           )}
                         </td>
                         <td className="py-3">
@@ -125,7 +127,7 @@ export default function VelocityPar() {
                           {editingId === sku.id ? (
                             <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
                           ) : (
-                            <Button size="sm" variant="outline" onClick={() => { setEditingId(sku.id); setEditValue(String(parseFloat(String(sku.dailyVelocity ?? 0)))); }}>Edit</Button>
+                            <Button size="sm" variant="outline" onClick={() => { setEditingId(sku.id); setEditValue(String(parseFloat(String(sku.dailyVelocity ?? 0)))); }}>Set velocity</Button>
                           )}
                         </td>
                       </tr>
@@ -143,7 +145,7 @@ export default function VelocityPar() {
                       {editingId === sku.id ? (
                         <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingId(null)}>Cancel</Button>
                       ) : (
-                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setEditingId(sku.id); setEditValue(String(parseFloat(String(sku.dailyVelocity ?? 0)))); }}>Edit</Button>
+                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setEditingId(sku.id); setEditValue(String(parseFloat(String(sku.dailyVelocity ?? 0)))); }}>Set velocity</Button>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -152,12 +154,12 @@ export default function VelocityPar() {
                     </div>
                     {editingId === sku.id ? (
                       <div className="flex items-center gap-2">
-                        <Input type="number" step="0.1" value={editValue} onChange={(e) => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus onKeyDown={(e) => { if (e.key === "Enter") handleSaveVelocity(sku.id); if (e.key === "Escape") setEditingId(null); }} />
-                        <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => handleSaveVelocity(sku.id)} disabled={updateVelocity.isPending}><Save className="h-3.5 w-3.5" /></Button>
+                        <Input type="number" min="0" step="0.01" aria-label={`Daily velocity for ${sku.name}`} value={editValue} onChange={(e) => setEditValue(e.target.value)} className="h-8 text-sm" autoFocus onKeyDown={(e) => { if (e.key === "Enter") handleSaveVelocity(sku.id); if (e.key === "Escape") setEditingId(null); }} />
+                        <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Save velocity for ${sku.name}`} onClick={() => handleSaveVelocity(sku.id)} disabled={updateVelocity.isPending}><Save className="h-3.5 w-3.5" /></Button>
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 gap-2 text-xs min-[430px]:grid-cols-3">
-                        <div><span className="text-muted-foreground block">Velocity</span><span className="tabular-nums">{parseFloat(String(sku.dailyVelocity ?? 0)).toFixed(1)}/day</span></div>
+                        <div><span className="text-muted-foreground block">Velocity</span><span className="tabular-nums">{parseFloat(String(sku.dailyVelocity ?? 0)).toFixed(2)}/day</span></div>
                         <div><span className="text-muted-foreground block">Buffer</span><span className="tabular-nums">{sku.bufferDays}d</span></div>
                         <div><span className="text-muted-foreground block">Par Level</span><span className="tabular-nums font-medium">{(sku.parLevel ?? 0).toLocaleString()}</span></div>
                       </div>
@@ -193,7 +195,7 @@ export default function VelocityPar() {
                       <tr className="border-b text-left">
                         <th className="pb-3 font-medium text-muted-foreground">Date</th>
                         <th className="pb-3 font-medium text-muted-foreground">SKU</th>
-                        <th className="pb-3 font-medium text-muted-foreground text-right">Velocity</th>
+                        <th className="pb-3 font-medium text-muted-foreground text-right">Units / day</th>
                         <th className="pb-3 font-medium text-muted-foreground">Source</th>
                         <th className="pb-3 font-medium text-muted-foreground">Notes</th>
                       </tr>
@@ -203,7 +205,7 @@ export default function VelocityPar() {
                         <tr key={h.id} className="border-b last:border-0 hover:bg-muted/30">
                           <td className="py-2 text-muted-foreground text-xs">{format(new Date(h.recordedAt), "MMM d, yyyy h:mm a")}</td>
                           <td className="py-2 font-medium text-foreground">{h.skuName}</td>
-                          <td className="py-2 text-right tabular-nums">{parseFloat(String(h.dailyVelocity)).toFixed(1)}</td>
+                          <td className="py-2 text-right tabular-nums">{parseFloat(String(h.dailyVelocity)).toFixed(2)}</td>
                           <td className="py-2"><Badge variant="outline" className="text-xs">{h.source}</Badge></td>
                           <td className="py-2 text-muted-foreground text-xs">{h.notes || "--"}</td>
                         </tr>
@@ -221,7 +223,7 @@ export default function VelocityPar() {
                         <div className="text-[10px] text-muted-foreground">{format(new Date(h.recordedAt), "MMM d, h:mm a")}</div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="tabular-nums text-sm">{parseFloat(String(h.dailyVelocity)).toFixed(1)}</span>
+                        <span className="tabular-nums text-sm">{parseFloat(String(h.dailyVelocity)).toFixed(2)}</span>
                         <Badge variant="outline" className="text-[10px]">{h.source}</Badge>
                       </div>
                     </div>
