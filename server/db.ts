@@ -8,6 +8,7 @@ import {
   skuCategories,
   skus,
   inventorySnapshots,
+  metrcRoomSettings,
   inventoryItems,
   salesUploads,
   velocityHistory,
@@ -30,6 +31,7 @@ import {
   notificationHistory,
   type InsertNotificationHistory,
 } from "../drizzle/schema";
+import { DEFAULT_METRC_ROOMS } from "../shared/metrc-rooms";
 import { ENV } from "./_core/env";
 import { distruNameKey } from "./distru-parser";
 
@@ -279,6 +281,21 @@ export async function updateSkuVelocity(
 }
 
 // ─── Inventory ───────────────────────────────────────────────────────
+export async function getMetrcRooms() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [settings] = await db.select().from(metrcRoomSettings).where(eq(metrcRoomSettings.id, 1));
+  return settings?.rooms ?? DEFAULT_METRC_ROOMS;
+}
+
+export async function saveMetrcRooms(rooms: string[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.insert(metrcRoomSettings).values({ id: 1, rooms })
+    .onConflictDoUpdate({ target: metrcRoomSettings.id, set: { rooms } });
+  return rooms;
+}
+
 export async function createInventorySnapshot(data: InsertInventorySnapshot) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

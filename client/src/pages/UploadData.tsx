@@ -1,5 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
+import { Input } from "@/components/ui/input";
+import { metrcRoomKey } from "@shared/metrc-rooms";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +26,7 @@ import {
   Package,
   AlertTriangle,
   BookOpen,
+  X,
 } from "lucide-react";
 import { useState, useRef } from "react";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -96,6 +99,19 @@ export default function UploadData() {
   } | null>(null);
   const metrcRef = useRef<HTMLInputElement>(null);
 
+  const metrcRooms = trpc.inventory.metrcRooms.useQuery();
+  const [roomDraft, setRoomDraft] = useState<string[] | null>(null);
+  const [newRoom, setNewRoom] = useState("");
+  const rooms = roomDraft ?? metrcRooms.data ?? [];
+  const roomsChanged = JSON.stringify(rooms) !== JSON.stringify(metrcRooms.data ?? []);
+  const saveRooms = trpc.inventory.saveMetrcRooms.useMutation({
+    onSuccess: saved => {
+      utils.inventory.metrcRooms.setData(undefined, saved);
+      setRoomDraft(null);
+      toast.success("METRC rooms saved");
+    },
+    onError: error => toast.error(error.message),
+  });
   const [metrcValidation, setMetrcValidation] =
     useState<ValidationResult | null>(null);
   const [invValidation, setInvValidation] = useState<ValidationResult | null>(
@@ -111,6 +127,7 @@ export default function UploadData() {
       if (data.validation && !data.validation.valid) {
         toast.error("METRC upload blocked — validation errors found");
         setMetrcFile(null);
+        if (metrcRef.current) metrcRef.current.value = "";
         return;
       }
       if (data.status === "needs_confirmation") {
@@ -147,9 +164,13 @@ export default function UploadData() {
         );
       }
       setMetrcFile(null);
+      if (metrcRef.current) metrcRef.current.value = "";
     },
     onError: e => toast.error("METRC upload failed: " + e.message),
   });
+
+  const roomControlsDisabled = !metrcRooms.data || saveRooms.isPending ||
+    metrcUpload.isPending || Boolean(pendingMetrcUpload);
 
   // ─── Inventory Upload (legacy format) ────────────────────────────
   const [inventoryFile, setInventoryFile] = useState<File | null>(null);
@@ -528,53 +549,90 @@ export default function UploadData() {
             inventory from work-in-progress, and maps METRC item names to your
             SKUs.
           </p>
-          <div
-            className="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
-            onClick={() => metrcRef.current?.click()}
-          >
-            <input
-              ref={metrcRef}
-              type="file"
-              accept=".xlsx,.xls"
-              className="hidden"
-              onChange={e => {
-                setMetrcFile(e.target.files?.[0] ?? null);
-                setMetrcResult(null);
-              }}
-            />
-            {metrcFile ? (
-              <div className="flex items-center justify-center gap-2">
-                <FileSpreadsheet className="h-5 w-5 text-primary" />
-                <span className="text-sm font-medium text-foreground">
-                  {metrcFile.name}
-                </span>
-              </div>
-            ) : (
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <div className="min-w-0 space-y-3">
+              <Input
+                ref={metrcRef}
+                aria-label="METRC Packages export"
+                type="file"
+                accept=".xlsx,.xls"
+                disabled={metrcUpload.isPending || Boolean(pendingMetrcUpload)}
+                onChange={event => {
+                  setMetrcFile(event.target.files?.[0] ?? null);
+                  setMetrcResult(null);
+                }}
+              />
+              <Button
+                onClick={handleMetrcUpload}
+                disabled={!metrcFile || roomControlsDisabled || roomsChanged || rooms.length === 0}
+                className="w-full"
+              >
+                {metrcUpload.isPending ? (
+                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Parsing METRC data…</>
+                ) : "Upload METRC Export"}
+              </Button>
+              {roomsChanged && <p className="text-xs text-muted-foreground">Save or discard room changes before uploading.</p>}
+            </div>
+
+            <section aria-labelledby="metrc-rooms-title" className="min-w-0 space-y-3">
               <div>
-                <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
-                <p className="text-sm text-muted-foreground">
-                  Click to select a METRC Packages export
-                </p>
+                <h2 id="metrc-rooms-title" className="text-sm font-semibold">Rooms included in inventory</h2>
+                <p className="text-xs text-muted-foreground">Saved changes apply to future METRC uploads.</p>
               </div>
-            )}
+              <div className="h-40 overflow-y-auto rounded-md border px-3">
+                {metrcRooms.isError && <p className="py-2 text-sm text-destructive">Could not load METRC rooms.</p>}
+                {metrcRooms.isPending && <p className="py-2 text-sm text-muted-foreground">Loading rooms…</p>}
+                {metrcRooms.data && rooms.length === 0 && (
+                  <p className="py-2 text-sm text-muted-foreground">Add a room to enable METRC uploads.</p>
+                )}
+                <ul className="divide-y">
+                  {rooms.map(room => (
+                    <li key={room} className="flex min-h-9 items-center justify-between gap-2 py-1 text-sm">
+                      <span className="min-w-0 break-words">{room}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 shrink-0"
+                        aria-label={`Remove ${room}`}
+                        disabled={roomControlsDisabled}
+                        onClick={() => setRoomDraft(rooms.filter(name => name !== room))}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <form className="flex gap-2" onSubmit={event => {
+                event.preventDefault();
+                const name = newRoom.trim();
+                if (roomControlsDisabled || !name) return;
+                if (rooms.some(room => metrcRoomKey(room) === metrcRoomKey(name))) {
+                  toast.error("This room is already included.");
+                  return;
+                }
+                setRoomDraft([...rooms, name]);
+                setNewRoom("");
+              }}>
+                <Input
+                  aria-label="METRC room name"
+                  placeholder="Enter a METRC room name"
+                  value={newRoom}
+                  maxLength={250}
+                  disabled={roomControlsDisabled}
+                  onChange={event => setNewRoom(event.target.value)}
+                />
+                <Button type="submit" variant="outline" disabled={roomControlsDisabled || !newRoom.trim()}>Add room</Button>
+              </form>
+              {roomsChanged && (
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={roomControlsDisabled} onClick={() => saveRooms.mutate(rooms)}>Save rooms</Button>
+                  <Button variant="ghost" disabled={roomControlsDisabled} onClick={() => setRoomDraft(null)}>Discard changes</Button>
+                </div>
+              )}
+            </section>
           </div>
-          <Button
-            onClick={handleMetrcUpload}
-            disabled={!metrcFile || metrcUpload.isPending}
-            className="w-full"
-          >
-            {metrcUpload.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Parsing METRC data...
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="h-4 w-4 mr-2" />
-                Upload METRC Export
-              </>
-            )}
-          </Button>
           <ValidationReport validation={metrcValidation} />
         </CardContent>
       </Card>

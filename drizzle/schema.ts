@@ -68,6 +68,11 @@ export type Sku = typeof skus.$inferSelect;
 export type InsertSku = typeof skus.$inferInsert;
 
 // ─── Inventory Snapshots ─────────────────────────────────────────────
+export const metrcRoomSettings = sqliteTable("metrc_room_settings", {
+  id: integer("id").primaryKey(),
+  rooms: text("rooms", { mode: "json" }).$type<string[]>().notNull(),
+});
+
 export const inventorySnapshots = sqliteTable("inventory_snapshots", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   uploadedBy: integer("uploadedBy"),

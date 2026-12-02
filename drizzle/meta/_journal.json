@@ -43,6 +43,13 @@
       "when": 1796169600000,
       "tag": "0005_sku_distru_item_names",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796169600001,
+      "tag": "0006_metrc_room_settings",
+      "breakpoints": true
     }
   ]
 }

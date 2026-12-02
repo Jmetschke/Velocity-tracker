@@ -64,6 +64,29 @@ describe("METRC Parser (synthetic data)", () => {
     expect(result.items[0].wip).toBe(0);
   });
 
+  it("includes Production Stop rooms and counts curing inventory as WIP", async () => {
+    const buffer = await buildMetrcBuffer([
+      row({ Location: "EO Production Stop Curing Room", Quantity: 25 }),
+      row({ Location: "EO Production Stop Vault", Quantity: 40 }),
+    ]);
+
+    const result = await parseMetrcExport(buffer);
+    expect(result.items[0]).toMatchObject({ available: 40, wip: 25 });
+    expect(result.includedRows).toBe(2);
+  });
+
+  it("replaces the default room filter with the saved rooms", async () => {
+    const buffer = await buildMetrcBuffer([
+      row({ Location: "EO Vault", Quantity: 40 }),
+      row({ Location: " Custom  Room ", Quantity: 20 }),
+    ]);
+
+    const result = await parseMetrcExport(buffer, { includedRooms: ["custom room"] });
+    expect(result.items[0]).toMatchObject({ available: 20, wip: 0 });
+    expect(result.excludedRows).toBe(1);
+    expect((await parseMetrcExport(buffer, { includedRooms: [] })).includedRows).toBe(0);
+  });
+
   // ─── Item-to-SKU Mapping ────────────────────────────────────────────
 
   it("maps all Chunk variants correctly", async () => {

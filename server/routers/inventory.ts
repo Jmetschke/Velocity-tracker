@@ -1,5 +1,6 @@
 import { protectedProcedure, router } from "../_core/trpc";
 import { z } from "zod";
+import { metrcRoomKey } from "../../shared/metrc-rooms";
 import * as db from "../db";
 import { parseInventoryReport, findBestSkuMatch } from "../parsers";
 import { parseMetrcExport } from "../metrc-parser";
@@ -149,6 +150,15 @@ export const inventoryRouter = router({
       };
     }),
 
+  metrcRooms: protectedProcedure.query(() => db.getMetrcRooms()),
+
+  saveMetrcRooms: protectedProcedure
+    .input(z.array(z.string().trim().min(1).max(250)).max(500).refine(
+      rooms => new Set(rooms.map(metrcRoomKey)).size === rooms.length,
+      "Each METRC room can appear only once."
+    ))
+    .mutation(({ input }) => db.saveMetrcRooms(input)),
+
   uploadMetrc: protectedProcedure
     .input(
       z.object({
@@ -160,9 +170,10 @@ export const inventoryRouter = router({
     .mutation(async ({ input, ctx }) => {
       const buffer = Buffer.from(input.fileBase64, "base64");
 
-      const existingSkus = await db.getAllSkus();
+      const [existingSkus, includedRooms] = await Promise.all([db.getAllSkus(), db.getMetrcRooms()]);
       const metrcMapping = buildMetrcSkuMapping(existingSkus);
       const result = await parseMetrcExport(buffer, {
+        includedRooms,
         includeExcludedItemNames: metrcMapping.includeExcludedItemNames,
         itemNameMap: metrcMapping.itemNameMap,
       });

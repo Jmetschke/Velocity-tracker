@@ -4,14 +4,14 @@
  * Parses "Packages - Active" exports from Illinois METRC (seed-to-sale tracking).
  *
  * Key rules:
- *   - Include locations: "Product Ready For Sale", "EO Curing Room", "EO Vault"
- *   - Exclude locations: "EO Concentrate Cabinet"
+ *   - Include only configured inventory rooms.
  *   - Exclude categories: Concentrate (Bulk), Topical, Tincture
  *   - Exclude brands: Pheotera
- *   - Items in "EO Curing Room" or with Lab Test Status != "TestPassed" → WIP
+ *   - Items in curing rooms or with Lab Test Status != "TestPassed" → WIP
  *   - Sum quantities across multiple packages of the same SKU
  */
 
+import { DEFAULT_METRC_ROOMS, metrcRoomKey } from "../shared/metrc-rooms";
 import { readSheetAsObjects } from "./excel";
 
 // ─── Types ───────────────────────────────────────────────────────────
@@ -32,6 +32,7 @@ export interface MetrcParseResult {
 }
 
 export interface MetrcParseOptions {
+  includedRooms?: readonly string[];
   includeExcludedItemNames?: string[];
   itemNameMap?: Record<string, string>;
 }
@@ -91,12 +92,7 @@ export const BATCH_KEYWORD_MAP: Record<string, string> = {
   "blue razz": "Hijnx Shooter - Sour Blue Razz 2oz",
 };
 
-const INCLUDED_LOCATIONS = new Set([
-  "product ready for sale",
-  "eo curing room",
-  "eo vault",
-]);
-const WIP_LOCATIONS = new Set(["eo curing room"]);
+const WIP_LOCATIONS = new Set(["eo curing room", "eo production stop curing room"]);
 const EXCLUDED_CATEGORIES = new Set([
   "concentrate (bulk)",
   "topical (final form)",
@@ -178,6 +174,7 @@ export async function parseMetrcExport(
   options: MetrcParseOptions = {}
 ): Promise<MetrcParseResult> {
   const rows = await readSheetAsObjects(buffer);
+  const includedLocations = new Set((options.includedRooms ?? DEFAULT_METRC_ROOMS).map(metrcRoomKey));
   const includeExcludedItems = new Set(
     (options.includeExcludedItemNames ?? [])
       .map(normalizeTrackedItemName)
@@ -202,7 +199,7 @@ export async function parseMetrcExport(
   for (const row of rows) {
     const item = String(row["Item"] ?? "").trim();
     const category = String(row["Category"] ?? "").trim();
-    const location = String(row["Location"] ?? "").trim();
+    const location = metrcRoomKey(String(row["Location"] ?? ""));
     const qty = parseFloat(String(row["Quantity"] ?? "0")) || 0;
     const uom = String(row["Unit Of Measure"] ?? "").trim();
     const labStatus = String(row["Lab Test Status"] ?? "").trim();
@@ -225,7 +222,7 @@ export async function parseMetrcExport(
       excludedRows++;
       continue;
     }
-    if (!INCLUDED_LOCATIONS.has(location.toLowerCase())) {
+    if (!includedLocations.has(location)) {
       excludedRows++;
       continue;
     }
@@ -241,7 +238,7 @@ export async function parseMetrcExport(
     }
 
     const isWip =
-      WIP_LOCATIONS.has(location.toLowerCase()) || labStatus !== "TestPassed";
+      WIP_LOCATIONS.has(location) || labStatus !== "TestPassed";
     const existing = skuTotals.get(skuName) ?? {
       available: 0,
       wip: 0,
